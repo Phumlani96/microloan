@@ -1,0 +1,88 @@
+version: '3.9'
+
+services:
+
+  # ── PostgreSQL ────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: microloan-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: microloan_db
+      POSTGRES_USER: microloan
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-microloan_pass}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U microloan -d microloan_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Spring Boot Backend ───────────────────────────────────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: microloan-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/microloan_db
+      DB_USERNAME: microloan
+      DB_PASSWORD: ${DB_PASSWORD:-microloan_pass}
+      JWT_SECRET: ${JWT_SECRET:-YourSuperSecretKeyThatIsAtLeast256BitsLongForHS256Algorithm12345}
+      UPLOAD_DIR: /var/microloan/uploads
+      FILE_ENC_KEY: ${FILE_ENC_KEY:-FileEncryptionKey256B}
+      MAIL_HOST: ${MAIL_HOST:-smtp.gmail.com}
+      MAIL_USER: ${MAIL_USER:-noreply@microlend.com}
+      MAIL_PASS: ${MAIL_PASS:-}
+    ports:
+      - "8080:8080"
+    volumes:
+      - uploads_data:/var/microloan/uploads
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/api/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # ── React Frontend ────────────────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: microloan-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "3000:80"
+    environment:
+      REACT_APP_API_URL: http://localhost:8080/api
+
+  # ── pgAdmin (optional, dev only) ─────────────────────────────
+  pgadmin:
+    image: dpage/pgadmin4
+    container_name: microloan-pgadmin
+    restart: unless-stopped
+    profiles: ["dev"]
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@microlend.com
+      PGADMIN_DEFAULT_PASSWORD: admin
+    ports:
+      - "5050:80"
+    depends_on:
+      - postgres
+
+volumes:
+  postgres_data:
+  uploads_data:
+
+networks:
+  default:
+    name: microloan-network

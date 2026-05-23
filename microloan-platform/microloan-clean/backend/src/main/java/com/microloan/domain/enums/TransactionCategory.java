@@ -1,0 +1,2 @@
+package com.microloan.domain.enums;
+public enum TransactionCategory { SALARY, RENT, GROCERIES, TRANSPORT, SUBSCRIPTION, LOAN_REPAYMENT, INSURANCE, ENTERTAINMENT, MEDICAL, SAVINGS, OTHER }
